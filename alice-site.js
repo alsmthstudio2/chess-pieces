@@ -637,7 +637,7 @@ s.innerHTML=
         
 '\x3c/div>'+
         
-'\x3cdiv class="ab-cta">Open to projects, ideas and new connections. \x3ca href="mailto:'+EMAIL+'">Email me\x3c/a>, or find me on \x3ca href="'+LINKEDIN+'" target="_blank" rel="noopener">LinkedIn\x3c/a> and \x3ca href="'+IG+'" target="_blank" rel="noopener">IG\x3c/a>.\x3c/div>'+
+'\x3cdiv class="ab-cta">Open to projects, ideas and new connections. \x3ca href="mailto:'+EMAIL+'">Email\x3c/a> me, or find me on \x3ca href="'+LINKEDIN+'" target="_blank" rel="noopener">LinkedIn\x3c/a> and \x3ca href="'+IG+'" target="_blank" rel="noopener">IG\x3c/a>.\x3c/div>'+
       
 '\x3c/div>';
     

@@ -1188,3 +1188,63 @@ requestAnimationFrame(function(){ setTimeout(function(){ (window.__asQ||[]).spli
 function a11y(){ var d=document.documentElement; if(!d.getAttribute('lang')) d.setAttribute('lang','en'); var b=document.querySelector('bodycopy'); if(b&&!b.getAttribute('role')) b.setAttribute('role','main'); }
 a11y(); new MutationObserver(window.__asT(a11y)).observe(document.documentElement,{childList:true,subtree:true});
 })();
+/* v78: Umami click tracking. One listener for the whole page. Names show in Umami > Events.
+   Nothing is sent when this browser opted out (?notrack), when Umami is not loaded, or inside the Cargo editor. */
+(function(){
+if(window.__asTrk) return; window.__asTrk=1;
+if(window.self!==window.top) return;
+var Q=[], H=document.documentElement, seen={};
+function off(){ try{ return !!localStorage.getItem('umami.disabled'); }catch(e){ return false; } }
+function clean(s){ return String(s||'').replace(/\s+/g,' ').trim(); }
+function send(n,d){ if(off()) return; n=clean(n).slice(0,50); if(window.umami&&umami.track){ try{ umami.track(n,d||{}); }catch(e){} } else if(Q.length<40) Q.push([n,d]); }
+var fl=0, ft=setInterval(function(){ if(window.umami&&umami.track){ clearInterval(ft); Q.splice(0).forEach(function(x){ send(x[0],x[1]); }); } else if(++fl>60){ clearInterval(ft); } },1000);
+function once(k,n,d){ if(seen[k]) return; seen[k]=1; send(n,d); }
+window.__asTrack=send;
+function pname(id){ var w=document.querySelector('.as-wk[data-id="'+id+'"] .as-cap');
+  if(w){ var t=[].filter.call(w.childNodes,function(x){return x.nodeType===3&&clean(x.textContent);}).map(function(x){return clean(x.textContent);}); if(t.length>1) return t[1]; if(t.length) return t[0]; }
+  var d=document.querySelector('.as-detail[data-id="'+id+'"] .as-t'); return d?clean(d.textContent):id; }
+function isOn(id){ var d=document.querySelector('.as-detail[data-id="'+id+'"]'); return !!(d&&d.classList.contains('as-on')); }
+function where(el){ if(el.closest('.ab-sheet')) return 'About'; var d=el.closest('.as-detail'); if(d) return pname(d.getAttribute('data-id'));
+  if(el.closest('.as-index')) return 'Index'; if(el.closest('.as-credit')) return 'Footer'; return 'Page'; }
+var last=0;
+function act(e){
+  var t=e.target; if(!t||!t.closest) return;
+  var now=Date.now(); if(now-last<300) return; last=now;
+  var a=t.closest('a[href]');
+  if(a){ var tx=clean(a.textContent)||a.hostname; var fr=where(a); send(a.protocol==='mailto:'?'Email: '+(tx==='Email'?fr:tx):'Link: '+tx,{url:a.href,from:fr}); return; }
+  var wk=t.closest('.as-wk'), go=t.closest('.as-go'), id=wk?wk.getAttribute('data-id'):go?go.getAttribute('data-go'):null;
+  if(id){ var was=isOn(id); setTimeout(function(){ if(!was&&isOn(id)){ var p=pname(id); send('Open project: '+p,{project:p,from:go?'index':'row'}); } },120); return; }
+  if(t.closest('.as-index tbody tr')&&!go){ var r=t.closest('tr'), c=r.children[1]; if(c&&!r.classList.contains('as-yr')) send('Index row: '+clean(c.textContent),{studio:clean(r.children[0].textContent)}); return; }
+  var tg=t.closest('.as-index-toggle'); if(tg){ setTimeout(function(){ var x=tg.closest('.as-index'); if(x&&x.classList.contains('as-on')) send('Open Work in private'); },120); return; }
+  if(t.closest('.ab-strip figure')){ send('About photo'); return; }
+  var ag=t.closest('.aal-ag'); if(ag){ send('Click studio: '+clean(ag.textContent)); return; }
+  var ct=document.querySelector('.asc .asc-title'); if(ct){ var r2=ct.getBoundingClientRect(); if(e.clientX>=r2.left-6&&e.clientX<=r2.right+6&&e.clientY>=r2.top-6&&e.clientY<=r2.bottom+6){ send('Click: Creative strategy'); return; } }
+  var cd=t.closest('.asc-card'); if(cd){ var h=cd.querySelector('.asc-h'); send('Click service: '+clean(h&&h.textContent)); }
+  if(!abWas) setTimeout(function(){ if(H.classList.contains('ab-on')) send('Open About'); },120);
+}
+/* the About sheet opens before this listener runs, so remember whether it was open when the press started */
+var abWas=false; window.addEventListener('pointerdown',function(){ abWas=H.classList.contains('ab-on'); },{capture:true,passive:true});
+window.addEventListener('click',act,true);
+document.addEventListener('keydown',function(e){ if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.closest&&e.target.closest('.as-wk,.as-go,.as-index-toggle')) act(e); },true);
+/* podcast video: a click inside the YouTube player moves focus into it */
+var yl=0; window.addEventListener('blur',function(){ setTimeout(function(){ var f=document.activeElement; if(f&&f.tagName==='IFRAME'&&f.classList.contains('as-video')&&Date.now()-yl>10000){ yl=Date.now(); send('Play video: Culture and Technology podcast'); } },0); });
+/* a service card looked at for 1 s (hover or tap), once per visit */
+var ht=null;
+window.addEventListener('pointerover',function(e){ var c=e.target.closest&&e.target.closest('.asc-card'); if(!c||c.contains(e.relatedTarget)) return; clearTimeout(ht);
+  ht=setTimeout(function(){ var h=c.querySelector('.asc-h'), n=clean(h&&h.textContent); once('s:'+n,'Read service: '+n); },1000); },{passive:true});
+window.addEventListener('pointerout',function(e){ var c=e.target.closest&&e.target.closest('.asc-card'); if(c&&!c.contains(e.relatedTarget)) clearTimeout(ht); },{passive:true});
+/* how far people get: sections reached, and projects brought into view by swiping/dragging the row (once per visit) */
+var first=null, moved=false;
+['touchstart','pointerdown','wheel'].forEach(function(n){ window.addEventListener(n,function(e){ if(e.target&&e.target.closest&&e.target.closest('.as-scroll')) moved=true; },{capture:true,passive:true}); });
+setInterval(function(){
+  if(!window.__asShown||document.hidden) return; var vh=innerHeight;
+  [].forEach.call(document.querySelectorAll('.aal-label'),function(l){ var n=clean(l.textContent); if(n&&l.getBoundingClientRect().top<vh*0.85) once('r:'+n,'Scroll to: '+n.charAt(0)+n.slice(1).toLowerCase()); });
+  var ix=document.querySelector('.as-index-toggle'); if(ix&&ix.getBoundingClientRect().top<vh*0.85) once('r:ix','Scroll to: Work in private');
+  var fo=document.querySelector('.as-credit'); if(fo&&fo.getBoundingClientRect().top<vh) once('r:end','Scroll to: End of page');
+  var s=document.querySelector('.as-scroll'); if(!s) return; var sr=s.getBoundingClientRect(); if(!sr.width) return;
+  var L=Math.max(sr.left,0), R=Math.min(sr.right,document.documentElement.clientWidth), vis={};
+  [].forEach.call(s.querySelectorAll('.as-wk'),function(w){ var r=w.getBoundingClientRect(); if(!r.width) return; var o=Math.min(r.right,R)-Math.max(r.left,L); if(o/r.width>=0.6) vis[w.getAttribute('data-id')]=1; });
+  if(!moved||!first){ first=first||{}; for(var k in vis) first[k]=1; return; }
+  Object.keys(vis).forEach(function(id){ if(!first[id]){ var p=pname(id); once('w:'+id,'Swipe to project: '+p,{project:p}); } });
+},1000);
+})();
